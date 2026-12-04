@@ -1,25 +1,25 @@
-title: Семинар: спека игры 1, бот и каркас API
+title: Семинар: спека игры 1 и каркас FastAPI
 kicker: Неделя 2 · Семинар
-parts: Спека и бот|API и контест
+parts: Спека и FastAPI|Ревью и контест
 full: Весь семинар · 135 мин
 short: Основное · 110 мин
 
 @part 1
 ## Спека, бот, каркас — за одно занятие | 2 | cover
-sub: Аналитики доводят SPEC.md до ревью, разработчики оживляют бота{br}с кнопкой WebApp, а агент пишет каркас API по спеке
-chips: SPEC.md | aiogram 3 | FastAPI | ревью PR | контест 1
+sub: Все мы — разработчики: доводим свой SPEC.md до ревью, пишем руками{br}первый API на FastAPI и ревьюим каркас API по спеке
+chips: SPEC.md | FastAPI | Pydantic | ревью PR | контест 1
 
 ## План | 2
 | Блок | Время | Кто |
 | Ревью спек «крест-накрест» | 25 мин | все |
-| Бот: BotFather, токен, кнопка WebApp | 30 мин | разработчики |
-| Спеки: правки по ревью | 30 мин | аналитики, QA |
+| FastAPI руками: /health и свой эндпоинт | 30 мин | все |
+| Спеки: правки по ревью | 30 мин | все, каждый в своей спеке |
 | Перерыв | 10 мин | — |
 | Каркас FastAPI агентом и ревью PR | 30 мин | все |
 | Старт контеста 1 и лабораторной 02 | 10 мин | все |
 
 ## Ревью спеки крест-накрест | 15
-- Подкоманда А читает `SPEC.md` подкоманды Б, и наоборот. **Комментарии пишем в PR**, а не говорим устно.
+- Команда А читает `SPEC.md` команды Б, и наоборот. **Комментарии пишем в PR**, а не говорим устно.
 - По каждому пункту чек-листа отвечаем «есть / нет / неясно»:
 | Пункт | Вопрос |
 | Истории | у каждой есть «зачем»? |
@@ -36,66 +36,60 @@ card: Агент как второй рецензент :: Когда люди �
 - Каждое место, где «сервер» засомневался, — дыра в спеке. Записываем её как открытый вопрос.
 > Если «сервер» хоть раз сказал «ну, наверное, можно», спека ещё не готова.
 
-## BotFather и токен | 8
-- В Telegram: `@BotFather` → `/newbot` → имя → username на `bot`.
-- Получаем **токен** — это пароль бота. Кладём его в `.env`, а `.env` добавляем в `.gitignore`.
-- `/setdescription` и `/setuserpic` — по желанию. Позже понадобится `/newapp` для прямой ссылки на Mini App.
-! Токен в коммите = токен у всех. Если утёк, делаем `/revoke` в BotFather и берём новый.
-:: tech
-card: Почему переменные окружения :: Код на ноутбуке и на сервере один и тот же, разные только переменные. Это принцип 12-factor app: конфигурация живёт в окружении.
-card: Два бота :: Заведите `p58_games_dev_bot` для разработки и отдельный боевой бот для демо. Так разработчики не мешают пользователям, а токен боевого есть только у DevOps.
+## FastAPI: первый запуск | 12
+```python main.py
+from fastapi import FastAPI
 
-## Бот за 20 строк | 12
-```python bot/main.py
-import asyncio, os
-from aiogram import Bot, Dispatcher
-from aiogram.filters import CommandStart
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+app = FastAPI()
 
-dp = Dispatcher()
-WEBAPP_URL = os.environ["WEBAPP_URL"]          # обязательно https://
-
-@dp.message(CommandStart())
-async def start(message: Message) -> None:
-    button = InlineKeyboardButton(text="Играть", web_app=WebAppInfo(url=WEBAPP_URL))
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]])
-    await message.answer("Привет! Сыграем в 4 в ряд?", reply_markup=keyboard)
-
-async def main() -> None:
-    await dp.start_polling(Bot(os.environ["BOT_TOKEN"]))
-
-asyncio.run(main())
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
 ```
-:: tech
-card: Dispatcher и роутеры :: `dp.message(фильтр)` регистрирует обработчик. Когда обработчиков много, раскладываем их по модулям через `Router()` и подключаем `dp.include_router(...)`.
-card: Polling и webhook :: `start_polling` сам раз за разом спрашивает Telegram «есть что новое?» — локально это удобно. На сервере чаще ставят webhook: Telegram сам шлёт запросы на наш HTTPS-адрес.
-
-## Запуск бота | 6
 ```bash Терминал
-python -m venv .venv && source .venv/bin/activate
-pip install aiogram
-export BOT_TOKEN=123456:ABC...     # Windows: set BOT_TOKEN=...
-export WEBAPP_URL=https://p58-games.example.ru/
-python bot/main.py
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install fastapi uvicorn
+uvicorn main:app --reload
 ```
-- Пишем боту `/start` → видим кнопку «Играть» → жмём, и открывается страница.
-- `WebAppInfo` работает только с **HTTPS**. Пока своего домена нет, берём тестовую страницу на GitHub Pages.
+- Открываем `http://localhost:8000/health` → видим `{"status": "ok"}`.
+- Открываем `http://localhost:8000/docs` — FastAPI сам нарисовал страницу со всеми эндпоинтами, их можно вызвать прямо оттуда.
 :: tech
-card: Локально с HTTPS :: Туннель (`cloudflared tunnel --url http://localhost:8000`) выдаёт временный https-адрес. Для отладки удобно, но при каждом запуске адрес новый.
-card: Что видит Mini App :: Странице доступен `window.Telegram.WebApp` (для этого подключаем `telegram-web-app.js`). Подпись `initData` проверим на неделе 3.
+card: Что делает декоратор :: `@app.get("/health")` говорит FastAPI: «на GET-запрос по этому пути вызывай эту функцию». Что функция вернёт, то и уйдёт клиенту в виде JSON.
+card: Зачем --reload :: uvicorn следит за файлами и перезапускает сервер после каждого сохранения. Для разработки удобно, на сервере так не запускают.
 
-## Типичные ошибки бота | 5
-| Симптом | Причина |
-| `KeyError: 'BOT_TOKEN'` | переменная не задана в этом терминале |
-| `TelegramUnauthorizedError` | токен с опечаткой или отозван |
-| Бот молчит | забыли `await`, или запущены две копии бота |
-| Кнопка не появилась | `reply_markup` не передан |
-| `WEBAPP_URL` не открывается | адрес не HTTPS |
-q: Почему две копии бота с одним токеном — проблема? :: Обе опрашивают Telegram, а каждое обновление достаётся только одной из них. Вдобавок Telegram вернёт ошибку конфликта getUpdates.
+## Эндпоинт по своему пункту контракта | 18
+```python main.py
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+app = FastAPI()
+games: dict[int, dict] = {}          # хранение в памяти, без базы
+
+class NewGame(BaseModel):
+    player: str
+
+@app.post("/games", status_code=201)
+def create_game(body: NewGame) -> dict:
+    game_id = len(games) + 1
+    games[game_id] = {"id": game_id, "players": [body.player]}
+    return games[game_id]
+
+@app.get("/games/{game_id}")
+def get_game(game_id: int) -> dict:
+    if game_id not in games:
+        raise HTTPException(status_code=404, detail="game not found")
+    return games[game_id]
+```
+- Каждый берёт **свой пункт** контракта из `docs/api.md` и пишет его руками: путь, метод, тело, ответ, ошибки — ровно как в спеке.
+- Проверяем в `/docs`: хороший путь, несуществующий id (ждём 404) и кривое тело (ждём 422).
+q: Мы нигде не писали проверку тела запроса. Откуда берётся 422? :: Её делает Pydantic: FastAPI сверяет JSON с моделью NewGame, и если поля нет или тип не тот, сам отвечает 422 и пишет, какое поле не так.
+:: tech
+card: Модель Pydantic :: Класс с полями и типами — это и документация, и проверка. Модель из кода должна совпадать с телом запроса в спеке: расхождение — замечание на ревью.
+card: Коды ответа :: 201 — создано, 404 — такого нет, 422 — запрос не по форме. Какой код в каком случае, решает спека, а не тот, кто пишет код.
 
 ## Перерыв | 10 | break
 big: 10 минут
-sub: Дальше агент пишет каркас API, а мы его ревьюим
+sub: Дальше ревьюим каркас API по спеке
 
 @part 2
 ## Задача для агента | 8
@@ -142,6 +136,6 @@ card: Агент на контесте :: Пользоваться можно, �
 
 ## Итоги семинара | 3
 - Спеки игр прошли ревью и влиты в `main`.
-- Бот отвечает на `/start` кнопкой «Играть».
+- У каждого запущен FastAPI: `/health` отвечает, есть эндпоинт по своему пункту контракта.
 - Каркас API от агента прошёл ревью по чек-листу, метрики PR записаны в таблицу.
 - Домашка: **лабораторная 02** и **контест 1**.
